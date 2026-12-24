@@ -3,6 +3,7 @@ import { promisify } from "util"
 import fs from "fs"
 import path from "path"
 import { fileURLToPath } from "url"
+import { load } from "../../lib/handler.js"
 
 const exec = promisify(execFile)
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
@@ -61,8 +62,17 @@ export default {
       })
     }
 
-    const restart = Boolean(process.env.P_SERVER_UUID || process.env.P_SERVER_LOCATION)
-    notes += restart ? "\n\n> Reiniciando para aplicar los cambios..." : "\n\n> Reinicia el bot para aplicar los cambios."
+    await load(true)
+    const coreChanged = changes.some((c) => !c.file.startsWith("cmds/"))
+    const restart = coreChanged && Boolean(process.env.P_SERVER_UUID || process.env.P_SERVER_LOCATION)
+
+    if (!coreChanged) {
+      notes += "\n\n> Plugins recargados en vivo."
+    } else if (restart) {
+      notes += "\n\n> Plugins recargados. Reiniciando para aplicar cambios base..."
+    } else {
+      notes += "\n\n> Plugins recargados. Reinicia el bot para aplicar cambios base."
+    }
 
     await sock.sendMessage(msg.chat, { text: `🌵 *¡Bot actualizado!*\n\n${shown}${extra}${notes}` }, { quoted: msg.raw })
     if (restart) setTimeout(() => process.exit(0), 1500)

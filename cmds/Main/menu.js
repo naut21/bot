@@ -2,19 +2,6 @@ import { config } from "../../config.js"
 import { commands } from "../../lib/handler.js"
 
 const menuImage = "https://patiu.giize.com/l.jpeg"
-let cachedImage = null
-
-async function getMenuImage() {
-  if (cachedImage) return cachedImage
-  try {
-    const res = await fetch(menuImage)
-    if (!res.ok) return { url: menuImage }
-    cachedImage = Buffer.from(await res.arrayBuffer())
-    return cachedImage
-  } catch {
-    return { url: menuImage }
-  }
-}
 
 export default {
   command: ["menu", "help", "allmenu"],
@@ -43,11 +30,9 @@ export default {
       }, { quoted: msg.raw })
     }
 
-    const image = await getMenuImage()
-
     if (filter) {
       return sock.sendMessage(msg.chat, {
-        image,
+        image: { url: menuImage },
         caption: `𓂂𓏸  𐅹੭੭  🍃 💎 🌟  ੭੭𐅹  𓏸𓂂\n\n${sections[filter]}`
       }, { quoted: msg.raw })
     }
@@ -60,7 +45,6 @@ export default {
 > › *Activo:* ${uptime}
 > › *Creadores:* ${creators}
 > › *Comandos:* ${total}
-
 ${readMore}
 乂 ᴄᴏᴍᴀɴᴅᴏs 乂
 
@@ -69,14 +53,14 @@ ${sections.main}
 ${sections.creator}`.trim()
 
     await sock.sendMessage(msg.chat, {
-      image,
+      image: { url: menuImage },
       caption: menu,
       mentions: [msg.sender]
     }, { quoted: msg.raw })
   }
 }
 
-const readMore = String.fromCharCode(8206).repeat(4001)
+const readMore = String.fromCharCode(8206).repeat(600)
 
 function getGreeting() {
   const h = new Date().getHours()

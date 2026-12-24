@@ -19,7 +19,7 @@ import figlet from "figlet"
 import gradient from "gradient-string"
 import { handle, load } from "./lib/handler.js"
 import { serialize } from "./lib/serialize.js"
-import { save, watch } from "./lib/cache.js"
+import { get, save, watch } from "./lib/cache.js"
 import { logger } from "./lib/logger.js"
 import { config } from "./config.js"
 
@@ -31,6 +31,15 @@ const qrTmp = path.join(root, "qr.png.tmp")
 
 const seen = new Set()
 const groups = new Map()
+const mediaStore = new Map()
+const mediaCache = {
+  get: (key) => mediaStore.get(key),
+  set: (key, value) => {
+    mediaStore.set(key, value)
+    if (mediaStore.size > 100) mediaStore.delete(mediaStore.keys().next().value)
+  },
+  del: (key) => mediaStore.delete(key)
+}
 const silent = { level: "silent", info() {}, warn() {}, error() {}, debug() {}, trace() {}, fatal() {}, child() { return silent } }
 
 let sock
@@ -272,11 +281,15 @@ async function start() {
       logger: silent,
       browser,
       syncFullHistory: false,
+      shouldSyncHistoryMessage: () => false,
+      fireInitQueries: false,
       markOnlineOnConnect: false,
       emitOwnEvents: false,
       enableRecentMessageCache: false,
       generateHighQualityLinkPreview: false,
       qrTimeout: 120000,
+      mediaCache,
+      getMessage: async (key) => get(key.id)?.message,
       cachedGroupMetadata: getGroup
     })
 
