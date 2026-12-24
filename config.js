@@ -1,5 +1,7 @@
 export const config = {
   bot_name: "Tusum",
+  bot_image: "https://patiu.giize.com/l.jpeg",
+  api_key: "sylph-20bb3a73",
   creator: ["5212431268546", "50498273976"],
   messages: {
     creator: "Este comando solo puede ser utilizado por el creador.",
@@ -7,3 +9,7 @@ export const config = {
     bye: "Adiós @user, salió de @group"
   }
 }
+
+globalThis.botName = config.bot_name
+globalThis.botImage = config.bot_image
+globalThis.apiKey = config.api_key
