@@ -1,6 +1,5 @@
 const idRe = /(?:youtu\.be\/|youtube\.com\/(?:watch\?.*v=|embed\/|v\/|shorts\/|live\/))([a-zA-Z0-9_-]{11})/
 const hdr = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36', 'Accept-Language': 'es-ES,es;q=0.9', Cookie: 'SOCS=CAI' }
-const API_KEY = 'sylph-20bb3a73'
 
 export default {
   command: ["play2", "playvideo"],
@@ -18,7 +17,7 @@ export default {
       await sock.sendMessage(msg.chat, { image: { url: v.thumbnail }, caption: info }, { quoted: msg.raw })
 
       const api = await fetch(`https://sylphyy.xyz/download/ytmp4?url=${encodeURIComponent(v.url)}&quality=480`, {
-        headers: { 'X-API-Key': API_KEY },
+        headers: { 'X-API-Key': apiKey },
         signal: AbortSignal.timeout(180000)
       }).then(r => r.json())
       if (!api?.status || !api?.result?.dl_url) throw new Error(api?.error || 'Sin URL de descarga')
