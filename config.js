@@ -1,7 +1,7 @@
 export const config = {
-  bot_name: "Tusum",
+  bot_name: "▸ 𝚃𝙲 // 𝙰𝚃𝙻𝙰𝚂",
   bot_image: "https://patiu.giize.com/l.jpeg",
-  api_key: "sylph-20bb3a73",
+  api_key: "atlas",
   creator: ["5212431268546", "50498273976"],
   messages: {
     creator: "Este comando solo puede ser utilizado por el creador.",
