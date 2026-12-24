@@ -56,14 +56,12 @@ export default {
 𓂂𓏸  𐅹੭੭  🍃 💎 🌟  ੭੭𐅹  𓏸𓂂
 
 ¡Hola, ${taguser}! Soy *${config.bot_name}* 🌿
-› *Saludo:* ${getGreeting()}
-› *Activo:* ${uptime}
-› *Creadores:* ${creators}
-› *Comandos:* ${total}
+> › *Saludo:* ${getGreeting()}
+> › *Activo:* ${uptime}
+> › *Creadores:* ${creators}
+> › *Comandos:* ${total}
 
 ${readMore}
-
-───────
 乂 ᴄᴏᴍᴀɴᴅᴏs 乂
 
 ${sections.main}
