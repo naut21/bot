@@ -1,7 +1,0 @@
-node_modules/
-data/
-temp/
-qr.png
-qr.png.tmp
-.env
-*.log
