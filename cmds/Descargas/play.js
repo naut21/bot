@@ -22,8 +22,8 @@ export default {
       }).then(r => r.json())
       if (!api?.status || !api?.result?.dl_url) throw new Error(api?.error || 'Sin URL de descarga')
 
-      const buf = Buffer.from(await (await fetch(api.result.dl_url, { signal: AbortSignal.timeout(300000) })).arrayBuffer())
-      if (!buf.length) throw new Error('Archivo vacío')
+      //const buf = Buffer.from(await (await fetch(api.result.dl_url, { signal: AbortSignal.timeout(300000) })).arrayBuffer())
+      //if (!buf.length) throw new Error('Archivo vacío')
 
       await sock.sendMessage(msg.chat, { audio: buf, mimetype: 'audio/mpeg', fileName: `${api.result.title || 'audio'}.mp3` }, { quoted: msg.raw })
     } catch (e) {
