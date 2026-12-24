@@ -4,7 +4,7 @@ const hdr = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebK
 export default {
   command: ["play", "playaudio"],
   desc: "Descarga audio de YouTube por nombre o enlace.",
-  run: async ({ msg, sock }) => {
+  run: async (m, { msg, sock }) => {
     const input = (msg.args?.length ? msg.args.join(' ') : (msg.text || '').replace(/^[.!/#]?\S+\s*/i, '')).trim()
     if (!input) return sock.sendMessage(msg.chat, { text: '🌵 *¡Falta el enlace o nombre!*\n\n- 🎵 *Uso:* play <nombre o enlace>\n\n> Intenta de nuevo.' }, { quoted: msg.raw })
     m.react("⏳")
