@@ -28,8 +28,13 @@ export default {
     const renderSection = (cat) => {
       const icon = iconFor(cat)
       const items = cmdsByCategory[cat]
-        .filter((c) => c.command)
-        .map((c) => `ර ׄ ${icon}˚ ${usedPrefix}${c.command}${c.usage ? ` *${c.usage}*` : ""}`)
+        .filter((c) => c.help?.length)
+        .map((c) => {
+          const aliases = c.help.map((name) => `${usedPrefix}${name}`).join(", ")
+          const usage = c.usage ? ` *${c.usage}*` : ""
+          const desc = c.desc ? `\n   _${c.desc}_` : ""
+          return `ර ׄ ${icon}˚ ${aliases}${usage}${desc}`
+        })
         .join("\n")
       return `𓂂𓏸  𐅹੭੭   *\`${cat}\`*   ${icon}✦\n${items}`
     }
