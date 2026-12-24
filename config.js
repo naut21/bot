@@ -9,7 +9,7 @@ const config = {
     bye: "Adiós @user, salió de @group"
   }
 }
-goobal.config = config
+goobal.cf = config
 globalThis.botName = config.bot_name
 globalThis.botImage = config.bot_image
 globalThis.apiKey = config.api_key
