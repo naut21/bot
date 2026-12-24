@@ -25,7 +25,7 @@ export default {
       //const buf = Buffer.from(await (await fetch(api.result.dl_url, { signal: AbortSignal.timeout(300000) })).arrayBuffer())
       //if (!buf.length) throw new Error('Archivo vacío')
 
-      await sock.sendMessage(msg.chat, { audio: { url: api.result.dl_url, mimetype: 'audio/mpeg', fileName: `${api.result.title || 'audio'}.mp3` }, { quoted: msg.raw })
+      await sock.sendMessage(msg.chat, { audio: { url: api.result.dl_url }, mimetype: 'audio/mpeg', fileName: `${api.result.title || 'audio'}.mp3` }, { quoted: msg.raw })
      // m.react("✅")
     } catch (e) {
       await sock.sendMessage(msg.chat, { text: `🌵 *¡Error!*\n\n- ⚠️ ${e.message || 'Fallo desconocido'}\n\n> Intenta de nuevo.` }, { quoted: msg.raw })
