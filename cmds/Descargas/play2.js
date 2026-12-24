@@ -4,10 +4,10 @@ const hdr = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebK
 export default {
   command: ["play2", "playvideo"],
   desc: "Descarga video de YouTube por nombre o enlace.",
-  run: async ({ msg, sock }) => {
+  run: async (m, { msg, sock }) => {
     const input = (msg.args?.length ? msg.args.join(' ') : (msg.text || '').replace(/^[.!/#]?\S+\s*/i, '')).trim()
     if (!input) return sock.sendMessage(msg.chat, { text: '🌵 *¡Falta el enlace o nombre!*\n\n- 🎬 *Uso:* play2 <nombre o enlace>\n\n> Intenta de nuevo.' }, { quoted: msg.raw })
-
+    m.react("⏳")
     try {
       const v = await resolve(input)
       const info = `🌵 *¡Video encontrado!*\n\n` +
@@ -22,10 +22,11 @@ export default {
       }).then(r => r.json())
       if (!api?.status || !api?.result?.dl_url) throw new Error(api?.error || 'Sin URL de descarga')
 
-      const buf = Buffer.from(await (await fetch(api.result.dl_url, { signal: AbortSignal.timeout(300000) })).arrayBuffer())
-      if (!buf.length) throw new Error('Archivo vacío')
+     // const buf = Buffer.from(await (await fetch(api.result.dl_url, { signal: AbortSignal.timeout(300000) })).arrayBuffer())
+     // if (!buf.length) throw new Error('Archivo vacío')
 
       await sock.sendMessage(msg.chat, { video: buf, mimetype: 'video/mp4' }, { quoted: msg.raw })
+      m.react("✅")
     } catch (e) {
       await sock.sendMessage(msg.chat, { text: `🌵 *¡Error!*\n\n- ⚠️ ${e.message || 'Fallo desconocido'}\n\n> Intenta de nuevo.` }, { quoted: msg.raw })
     }
