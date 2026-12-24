@@ -14,7 +14,7 @@ export default {
       const info = `🌵 *¡Audio encontrado!*\n\n` +
         `- 🎵 *Título:* ${v.title}\n` +
         `- 👤 *Autor:* ${v.author}\n` +
-        (v.duration ? `- ⏱️ *Duración:* ${v.duration}\n` : '')
+        (v.duration ? `- ⏱️ *Duración:* ${v.duration}\n` : '');
       await sock.sendMessage(msg.chat, { image: { url: v.thumbnail }, caption: info }, { quoted: msg.raw })
 
       const api = await fetch(`https://intapi.duckdns.org/yta?url=${encodeURIComponent(v.url)}`, { signal: AbortSignal.timeout(180000) }).then(r => r.json())
