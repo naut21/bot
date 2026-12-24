@@ -1,8 +1,8 @@
-import { spawn } from "node:child_process"
-import { randomBytes } from "node:crypto"
-import { readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { spawn } from "child_process"
+import { randomBytes } from "crypto"
+import { readFileSync, rmSync, writeFileSync } from "fs"
+import { tmpdir } from "os"
+import { join } from "path"
 import { downloadMediaMessage } from "baileys"
 
 const types = new Set(["imageMessage", "videoMessage", "stickerMessage"])
