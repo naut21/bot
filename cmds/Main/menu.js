@@ -32,7 +32,7 @@ export default {
         .map((c) => {
           const alias = `${usedPrefix}${c.help[0]}`
           const usage = c.usage ? ` *${c.usage}*` : ""
-          const desc = c.desc ? `\n   _${c.desc}_` : ""
+          const desc = c.desc ? `\n> _${c.desc}_` : ""
           return `ර ׄ ${icon}˚ ${alias}${usage}${desc}`
         })
         .join("\n")
