@@ -1,4 +1,4 @@
-const config = {
+export const config = {
   bot_name: "Tusum",
   bot_image: "https://patiu.giize.com/l.jpeg",
   api_key: "sylph-20bb3a73",
@@ -13,5 +13,3 @@ goobal.cf = config
 globalThis.botName = config.bot_name
 globalThis.botImage = config.bot_image
 globalThis.apiKey = config.api_key
-
-export config
