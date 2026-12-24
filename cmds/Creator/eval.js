@@ -5,17 +5,14 @@ export default {
   noPrefix: ["> ", "=> "],
   desc: "Ejecuta código JavaScript.",
   creator: true,
-  run: async (m, { sock, text }) => {
+  run: async ({ msg, sock, text }) => {
     if (!text) throw "🪴 Escribe el código."
     try {
-      const { logs, result } = await run(text, { sock, m })
-      const out = [...logs]
-      if (result !== undefined) out.push(format(result))
-      if (out.length) await send(m, out.join("\n"))
+      const { logs, result } = await run(text, { sock, m: msg })
+      const out = [...logs, ...(result === undefined ? [] : [format(result)])].join("\n")
+      if (out) await send(msg, out)
     } catch (error) {
-      const out = [...(error.logs || [])]
-      out.push(`❌ ${error?.stack || error?.message || error}`)
-      await send(m, out.join("\n"))
+      await send(msg, [...(error.logs || []), `❌ ${error?.stack || error?.message || error}`].join("\n"))
     }
   }
 }

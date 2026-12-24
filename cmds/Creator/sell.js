@@ -5,15 +5,12 @@ export default {
   noPrefix: ["$ "],
   desc: "Ejecuta un comando en la terminal.",
   creator: true,
-  run: async (m, { text }) => {
+  run: async ({ msg, sock, text }) => {
     if (!text) throw "🪴 Escribe un comando."
-    const result = await shell(text)
-    const out = []
-    if (result.stdout.trim()) out.push(result.stdout.trim())
-    if (result.stderr.trim()) out.push(result.stderr.trim())
-    if (result.killed) out.push("⏱️ Tiempo agotado.")
-    else if (result.code) out.push(`Exit: ${result.code}`)
-    if (!out.length) out.push("✅ Sin salida.")
-    await m.reply(out.join("\n"))
+    const res = await shell(text)
+    const parts = [res.stdout.trim(), res.stderr.trim()].filter(Boolean)
+    if (res.killed) parts.push("⏱️ Tiempo agotado.")
+    else if (res.code) parts.push(`Exit: ${res.code}`)
+    await sock.sendMessage(msg.chat, { text: parts.join("\n") || "✅ Sin salida." }, { quoted: msg.raw })
   }
 }
