@@ -30,10 +30,10 @@ export default {
       const items = cmdsByCategory[cat]
         .filter((c) => c.help?.length)
         .map((c) => {
-          const aliases = c.help.map((name) => `${usedPrefix}${name}`).join(", ")
+          const alias = `${usedPrefix}${c.help[0]}`
           const usage = c.usage ? ` *${c.usage}*` : ""
           const desc = c.desc ? `\n   _${c.desc}_` : ""
-          return `ර ׄ ${icon}˚ ${aliases}${usage}${desc}`
+          return `ර ׄ ${icon}˚ ${alias}${usage}${desc}`
         })
         .join("\n")
       return `𓂂𓏸  𐅹੭੭   *\`${cat}\`*   ${icon}✦\n${items}`
