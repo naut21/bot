@@ -5,8 +5,7 @@ export default {
   command: ["play", "playaudio"],
   desc: "Descarga audio de YouTube por nombre o enlace.",
   run: async ({ msg, sock }) => {
-    const raw = (msg.args?.join(' ') || msg.text || '').trim()
-    const input = raw.replace(/^[.!/#]?(play2?|p2?)\s+/i, '').trim() || raw
+    const input = (msg.args?.length ? msg.args.join(' ') : (msg.text || '').replace(/^[.!/#]?\S+\s*/i, '')).trim()
     if (!input) return sock.sendMessage(msg.chat, { text: '🌵 *¡Falta el enlace o nombre!*\n\n- 🎵 *Uso:* play <nombre o enlace>\n\n> Intenta de nuevo.' }, { quoted: msg.raw })
 
     try {
@@ -14,7 +13,7 @@ export default {
       const info = `🌵 *¡Audio encontrado!*\n\n` +
         `- 🎵 *Título:* ${v.title}\n` +
         `- 👤 *Autor:* ${v.author}\n` +
-        (v.duration ? `- ⏱️ *Duración:* ${v.duration}\n` : '');
+        (v.duration ? `- ⏱️ *Duración:* ${v.duration}\n` : '')
       await sock.sendMessage(msg.chat, { image: { url: v.thumbnail }, caption: info }, { quoted: msg.raw })
 
       const api = await fetch(`https://intapi.duckdns.org/yta?url=${encodeURIComponent(v.url)}`, { signal: AbortSignal.timeout(180000) }).then(r => r.json())
@@ -47,9 +46,22 @@ const resolve = async (input) => {
     if (!id) throw new Error('No se encontraron resultados.')
   }
   const url = `https://www.youtube.com/watch?v=${id}`
-  const [o, d] = await Promise.all([
-    fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`, { signal: AbortSignal.timeout(15000) }).then(r => r.ok ? r.json() : {}).catch(() => ({})),
-    fetch(`${url}&hl=es`, { headers: hdr, signal: AbortSignal.timeout(15000) }).then(r => r.text()).then(t => t.match(/"lengthSeconds":"(\d+)"/)?.[1]).catch(() => null)
+  const [o, html] = await Promise.all([
+    fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`, { signal: AbortSignal.timeout(15000) })
+      .then(r => r.ok ? r.json() : {}).catch(() => ({})),
+    fetch(`${url}&hl=es`, { headers: hdr, signal: AbortSignal.timeout(15000) })
+      .then(r => r.ok ? r.text() : '').catch(() => '')
   ])
-  return { url, title: o.title || 'Sin título', author: o.author_name || 'Desconocido', duration: durFmt(d), thumbnail: o.thumbnail_url || `https://i.ytimg.com/vi/${id}/hqdefault.jpg` }
+  let sec = null
+  const l = html.match(/"lengthSeconds"\s*:\s*"?(\d+)"?/)
+  const a = html.match(/"approxDurationMs"\s*:\s*"?(\d+)"?/)
+  if (l) sec = Number(l[1])
+  else if (a) sec = Math.round(Number(a[1]) / 1000)
+  return {
+    url,
+    title: o.title || html.match(/"title":"([^"]+)"/)?.[1] || 'Sin título',
+    author: o.author_name || html.match(/"ownerChannelName":"([^"]+)"/)?.[1] || 'Desconocido',
+    duration: sec ? durFmt(sec) : null,
+    thumbnail: o.thumbnail_url || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`
+  }
 }
