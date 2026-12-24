@@ -151,18 +151,18 @@ export default {
           180000
         )
       } catch (error) {
-        message += `\n\n⚠️ No se pudieron instalar las dependencias:\n${error.message}`
+        message += `\n\n> No se pudieron instalar las dependencias:\n${error.message}`
       }
     }
 
     if (process.env.P_SERVER_UUID || process.env.P_SERVER_LOCATION) {
-      message += "\n\n♻️ Reiniciando para aplicar los cambios..."
+      message += "\n\n> Reiniciando para aplicar los cambios..."
       await m.reply(message)
       setTimeout(() => process.exit(0), 1500)
       return
     }
 
-    message += "\n\n♻️ Reinicia el bot para aplicar los cambios."
+    message += "\n\n> Reinicia el bot para aplicar los cambios."
     await m.reply(message)
   }
 }
