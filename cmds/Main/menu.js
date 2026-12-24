@@ -1,5 +1,14 @@
 import { config } from "../../config.js"
-import { commands } from "../../lib/handler.js"
+
+const categoryIcons = {
+  main: "🍵",
+  creator: "🍃",
+  descargas: "📤",
+  stickers: "🍦",
+  general: "📦"
+}
+
+const iconFor = (cat) => categoryIcons[cat.toLowerCase()] || "🌿"
 
 export default {
   command: ["menu", "help", "allmenu"],
@@ -8,47 +17,50 @@ export default {
   run: async ({ msg, sock, args, usedPrefix = "." }) => {
     const taguser = `@${String(msg.sender || "").split("@")[0].split(":")[0]}`
     const uptime = clockString(process.uptime() * 1000)
-    const total = commands.filter((c) => c.commands.length).length
     const creators = [config.creator].flat().join(", ")
+    const categories = Object.keys(cmdsByCategory).sort((a, b) => {
+      if (a.toLowerCase() === "main") return -1
+      if (b.toLowerCase() === "main") return 1
+      return a.localeCompare(b)
+    })
+
+    const total = categories.reduce((sum, cat) => sum + cmdsByCategory[cat].length, 0)
+    const renderSection = (cat) => {
+      const icon = iconFor(cat)
+      const items = cmdsByCategory[cat]
+        .filter((c) => c.command)
+        .map((c) => `ර ׄ ${icon}˚ ${usedPrefix}${c.command}${c.usage ? ` *${c.usage}*` : ""}`)
+        .join("\n")
+      return `𓂂𓏸  𐅹੭੭   *\`${cat}\`*   ${icon}✦\n${items}`
+    }
+
     const filter = args[0]?.toLowerCase()
-
-    const sections = {
-      main: `𓂂𓏸  𐅹੭੭   *\`іᥒ𝖿᥆\`*   🍵🍃
-ර ׄ 🍵˚ ${usedPrefix}menu *[categoría]*
-ර ׄ 🍵˚ ${usedPrefix}ping`,
-      creator: `𓂂𓏸  𐅹੭੭   *\`᥆աᥒᥱr\`*   🍃🎴✦
-ර ׄ 🍃˚ ${usedPrefix}eval *<código>*
-ර ׄ 🍃˚ ${usedPrefix}sell *<comando>*
-ර ׄ 🍃˚ ${usedPrefix}update`
-    }
-
-    if (filter && !sections[filter]) {
-      return sock.sendMessage(msg.chat, {
-        text: `*[ ℹ️ ] La categoría \`${args[0]}\` no existe.*\n\nර ׄ 🍵˚ ${usedPrefix}menu main\nර ׄ 🍃˚ ${usedPrefix}menu creator`
-      }, { quoted: msg.raw })
-    }
-
     if (filter) {
+      const match = categories.find((cat) => cat.toLowerCase() === filter)
+      if (!match) {
+        const list = categories.map((cat) => `ර ׄ ${iconFor(cat)}˚ ${usedPrefix}menu ${cat.toLowerCase()}`).join("\n")
+        return sock.sendMessage(msg.chat, {
+          text: `*[ ℹ️ ] La categoría \`${args[0]}\` no existe.*\n\n${list}`
+        }, { quoted: msg.raw })
+      }
+
       return sock.sendMessage(msg.chat, {
         image: { url: botImage },
-        caption: `𓂂𓏸  𐅹੭੭  🍃 💎 🌟  ੭੭𐅹  𓏸𓂂\n\n${sections[filter]}`
+        caption: `𓂂𓏸  𐅹੭੭  🍃 💎 🌟  ੭੭𐅹  𓏸𓂂\n\n${renderSection(match)}`
       }, { quoted: msg.raw })
     }
 
-    const menu = `
-𓂂𓏸  𐅹੭੭  🍃 💎 🌟  ੭੭𐅹  𓏸𓂂
+    const body = categories.map(renderSection).join("\n\n")
+    const header = `𓂂𓏸  𐅹੭੭  🍃 💎 🌟  ੭੭𐅹  𓏸𓂂
 
 ¡Hola, ${taguser}! Soy *${botName}* 🌿
 > › *Saludo:* ${getGreeting()}
 > › *Activo:* ${uptime}
 > › *Creadores:* ${creators}
-> › *Comandos:* ${total}
-${readMore}
-乂 ᴄᴏᴍᴀɴᴅᴏs 乂
-
-${sections.main}
-
-${sections.creator}`.trim()
+> › *Comandos:* ${total}`
+    const footer = `乂 ᴄᴏᴍᴀɴᴅᴏs 乂\n\n${body}`
+    const gapLen = Math.max(0, Math.min(600, 1000 - header.length - footer.length - 4))
+    const menu = `${header}\n${readMore.slice(0, gapLen)}\n${footer}`.trim()
 
     await sock.sendMessage(msg.chat, {
       image: { url: botImage },
