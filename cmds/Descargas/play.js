@@ -1,5 +1,6 @@
 const idRe = /(?:youtu\.be\/|youtube\.com\/(?:watch\?.*v=|embed\/|v\/|shorts\/|live\/))([a-zA-Z0-9_-]{11})/
 const hdr = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36', 'Accept-Language': 'es-ES,es;q=0.9', Cookie: 'SOCS=CAI' }
+const API_KEY = 'sylph-20bb3a73'
 
 export default {
   command: ["play", "playaudio"],
@@ -16,13 +17,16 @@ export default {
         (v.duration ? `- ⏱️ *Duración:* ${v.duration}\n` : '')
       await sock.sendMessage(msg.chat, { image: { url: v.thumbnail }, caption: info }, { quoted: msg.raw })
 
-      const api = await fetch(`https://intapi.duckdns.org/yta?url=${encodeURIComponent(v.url)}`, { signal: AbortSignal.timeout(180000) }).then(r => r.json())
-      if (!api?.url) throw new Error(api?.error || 'Sin URL de descarga')
+      const api = await fetch(`https://sylphyy.xyz/download/ytmp3?url=${encodeURIComponent(v.url)}`, {
+        headers: { 'X-API-Key': API_KEY },
+        signal: AbortSignal.timeout(180000)
+      }).then(r => r.json())
+      if (!api?.status || !api?.result?.dl_url) throw new Error(api?.error || 'Sin URL de descarga')
 
-      const buf = Buffer.from(await (await fetch(api.url, { signal: AbortSignal.timeout(300000) })).arrayBuffer())
+      const buf = Buffer.from(await (await fetch(api.result.dl_url, { signal: AbortSignal.timeout(300000) })).arrayBuffer())
       if (!buf.length) throw new Error('Archivo vacío')
 
-      await sock.sendMessage(msg.chat, { audio: buf, mimetype: 'audio/mpeg', fileName: api.archivo || 'audio.mp3' }, { quoted: msg.raw })
+      await sock.sendMessage(msg.chat, { audio: buf, mimetype: 'audio/mpeg', fileName: `${api.result.title || 'audio'}.mp3` }, { quoted: msg.raw })
     } catch (e) {
       await sock.sendMessage(msg.chat, { text: `🌵 *¡Error!*\n\n- ⚠️ ${e.message || 'Fallo desconocido'}\n\n> Intenta de nuevo.` }, { quoted: msg.raw })
     }
