@@ -10,11 +10,14 @@
   },
   "dependencies": {
     "baileys": "github:naut21/bugleys",
-    "better-sqlite3": "^11.10.0",
     "boxen": "^9.0.0",
     "chalk": "^5.4.1",
     "figlet": "^1.13.2",
     "gradient-string": "^3.0.0",
     "qrcode": "^1.5.4"
+  },
+  "allowScripts": {
+    "github:naut21/bugleys": true,
+    "protobufjs": true
   }
 }

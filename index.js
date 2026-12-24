@@ -4,6 +4,7 @@ import makeWASocket, {
   fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
   useSqliteAuthState,
+  useMultiFileAuthState,
   bytesToCrockford
 } from "baileys"
 import { randomBytes } from "node:crypto"
@@ -61,15 +62,40 @@ async function ensureSessionDir() {
   await fs.promises.mkdir(path.dirname(path.join(sessionDir, "auth.sqlite")), { recursive: true })
 }
 
+let sqliteAvailable
+
+async function hasNodeSqlite() {
+  if (sqliteAvailable === undefined) {
+    try {
+      const sqlite = await import("node:sqlite")
+      sqliteAvailable = typeof (sqlite.DatabaseSync ?? sqlite.Database) === "function"
+    } catch {
+      sqliteAvailable = false
+    }
+  }
+  return sqliteAvailable
+}
+
 async function openSession() {
   await ensureSessionDir()
-  try {
-    return await useSqliteAuthState({ dbPath: path.join(sessionDir, "auth.sqlite") })
-  } catch {
-    await clearDir(sessionDir)
-    await ensureSessionDir()
-    return await useSqliteAuthState({ dbPath: path.join(sessionDir, "auth.sqlite") })
+  if (await hasNodeSqlite()) {
+    try {
+      return await useSqliteAuthState({
+        dbPath: path.join(sessionDir, "auth.sqlite"),
+        driver: "node:sqlite"
+      })
+    } catch {
+      await clearDir(sessionDir)
+      await ensureSessionDir()
+      try {
+        return await useSqliteAuthState({
+          dbPath: path.join(sessionDir, "auth.sqlite"),
+          driver: "node:sqlite"
+        })
+      } catch {}
+    }
   }
+  return await useMultiFileAuthState(path.join(sessionDir, "files"))
 }
 
 function hasStoredSession(creds) {
@@ -434,8 +460,7 @@ async function start() {
           phone = config.creator
         }
       }
-      await ensureSessionDir()
-      session = await useSqliteAuthState({ dbPath: path.join(sessionDir, "auth.sqlite") })
+      session = await openSession()
     }
     const latest = await fetchLatestBaileysVersion().catch(() => null)
     const version = Array.isArray(latest?.version) && latest.version.length === 3 && latest.version.every((part) => Number.isInteger(part))
