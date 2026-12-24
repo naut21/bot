@@ -7,7 +7,7 @@ export default {
   run: async ({ msg, sock }) => {
     const input = (msg.args?.length ? msg.args.join(' ') : (msg.text || '').replace(/^[.!/#]?\S+\s*/i, '')).trim()
     if (!input) return sock.sendMessage(msg.chat, { text: '🌵 *¡Falta el enlace o nombre!*\n\n- 🎵 *Uso:* play <nombre o enlace>\n\n> Intenta de nuevo.' }, { quoted: msg.raw })
-
+    m.react("⏳")
     try {
       const v = await resolve(input)
       const info = `🌵 *¡Audio encontrado!*\n\n` +
@@ -26,6 +26,7 @@ export default {
       //if (!buf.length) throw new Error('Archivo vacío')
 
       await sock.sendMessage(msg.chat, { audio: buf, mimetype: 'audio/mpeg', fileName: `${api.result.title || 'audio'}.mp3` }, { quoted: msg.raw })
+      m.react("✅")
     } catch (e) {
       await sock.sendMessage(msg.chat, { text: `🌵 *¡Error!*\n\n- ⚠️ ${e.message || 'Fallo desconocido'}\n\n> Intenta de nuevo.` }, { quoted: msg.raw })
     }
