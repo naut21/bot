@@ -3,9 +3,11 @@ import { randomBytes } from "crypto"
 import { readFileSync, rmSync, writeFileSync } from "fs"
 import { tmpdir } from "os"
 import { join } from "path"
+import webp from "node-webpmux"
 import { downloadMediaMessage } from "baileys"
 
 const types = new Set(["imageMessage", "videoMessage", "stickerMessage"])
+const MAX_SECONDS = 30
 const MAX_ANIM_BYTES = 480_000
 const MAX_SOUND_BYTES = 950_000
 const tmp = (ext) => join(tmpdir(), `${randomBytes(6).toString("hex")}.${ext}`)
@@ -22,9 +24,9 @@ export default {
     }
 
     const mediaMsg = target.message?.[target.type]
-    if (target.type === "videoMessage" && (mediaMsg?.seconds || 0) > 20) {
+    if (target.type === "videoMessage" && (mediaMsg?.seconds || 0) > MAX_SECONDS) {
       return sock.sendMessage(msg.chat, {
-        text: "🌵 *¡Video muy largo!*\n\n- ⏱️ El video no puede durar más de *20 segundos*."
+        text: `🌵 *¡Video muy largo!*\n\n- ⏱️ El video no puede durar más de *${MAX_SECONDS} segundos*.`
       }, { quoted: msg.raw })
     }
 
@@ -34,15 +36,15 @@ export default {
 
     m.react("🕒").catch(() => {})
     try {
-      const buffer = await downloadMediaMessage(target.raw || target, "buffer", {}, { reuploadRequest: sock.updateMediaMessage })
+      const buffer = await downloadMediaMessage({ key: target.key, message: target.message }, "buffer", {}, { reuploadRequest: sock.updateMediaMessage })
       const isVideoWithAudio = target.type === "videoMessage" && !/gif/i.test(mediaMsg?.mimetype || "")
 
       const [rawSticker, sound] = await Promise.all([
         target.type === "stickerMessage" ? buffer : toWebp(buffer, mediaMsg?.mimetype || ""),
-        isVideoWithAudio ? toSound(buffer, 20).catch(() => null) : null
+        isVideoWithAudio ? toSound(buffer, MAX_SECONDS).catch(() => null) : null
       ])
 
-      const sticker = addExif(rawSticker, pack, author)
+      const sticker = await addExif(rawSticker, pack, author)
       await sock.sendMessage(msg.chat, {
         sticker,
         ...(sound ? { sound } : {})
@@ -53,6 +55,30 @@ export default {
         text: `🌵 *¡Error al crear el sticker!*\n\n- ⚠️ ${e?.message || "Fallo desconocido"}\n\n> Intenta de nuevo.`
       }, { quoted: msg.raw })
     }
+  }
+}
+
+async function addExif(buffer, pack, author) {
+  try {
+    const img = new webp.Image()
+    await img.load(buffer)
+    const json = Buffer.from(JSON.stringify({
+      "sticker-pack-id": "tusum-bot",
+      "sticker-pack-name": pack || "",
+      "sticker-pack-publisher": author || "",
+      emojis: [""]
+    }))
+    const head = Buffer.from([
+      0x49, 0x49, 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00,
+      0x01, 0x00, 0x41, 0x57, 0x07, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x16, 0x00, 0x00, 0x00
+    ])
+    const data = Buffer.concat([head, json])
+    data.writeUIntLE(json.length, 14, 4)
+    img.exif = data
+    return await img.save(null)
+  } catch {
+    return buffer
   }
 }
 
@@ -113,7 +139,7 @@ async function toWebp(buffer, mimetype) {
   }
 }
 
-async function toSound(buffer, maxSec = 20) {
+async function toSound(buffer, maxSec = MAX_SECONDS) {
   const input = tmp("mp4")
   const output = tmp("m4a")
   writeFileSync(input, buffer)
@@ -130,57 +156,5 @@ async function toSound(buffer, maxSec = 20) {
   } finally {
     rmSync(input, { force: true })
     rmSync(output, { force: true })
-  }
-}
-
-function addExif(webp, pack, author) {
-  try {
-    if (webp.length < 12 || webp.toString("ascii", 0, 4) !== "RIFF" || webp.toString("ascii", 8, 12) !== "WEBP") {
-      return webp
-    }
-    const json = Buffer.from(JSON.stringify({
-      "sticker-pack-id": "tusum-bot",
-      "sticker-pack-name": pack || "",
-      "sticker-pack-publisher": author || "",
-      emojis: [""]
-    }))
-    const exifHeader = Buffer.from([
-      0x49, 0x49, 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00,
-      0x01, 0x00, 0x41, 0x57, 0x07, 0x00, 0x00, 0x00,
-      0x00, 0x00, 0x16, 0x00, 0x00, 0x00
-    ])
-    const payload = Buffer.concat([exifHeader, json])
-    payload.writeUIntLE(json.length, 14, 4)
-
-    const chunks = []
-    let offset = 12
-    while (offset + 8 <= webp.length) {
-      const id = webp.toString("ascii", offset, offset + 4)
-      const size = webp.readUInt32LE(offset + 4)
-      const next = offset + 8 + size + (size % 2)
-      if (id === "VP8X" && offset + 9 <= webp.length) {
-        const copy = Buffer.from(webp.subarray(offset, next))
-        copy[8] |= 0x08
-        chunks.push(copy)
-      } else if (id !== "EXIF") {
-        chunks.push(webp.subarray(offset, next))
-      }
-      offset = next
-    }
-
-    const exifChunk = Buffer.alloc(8 + payload.length + (payload.length % 2))
-    exifChunk.write("EXIF", 0, "ascii")
-    exifChunk.writeUInt32LE(payload.length, 4)
-    payload.copy(exifChunk, 8)
-    chunks.push(exifChunk)
-
-    const body = Buffer.concat(chunks)
-    const riff = Buffer.alloc(12)
-    riff.write("RIFF", 0, "ascii")
-    riff.writeUInt32LE(body.length + 4, 4)
-    riff.write("WEBP", 8, "ascii")
-    return Buffer.concat([riff, body])
-  } catch {
-    return webp
   }
 }
