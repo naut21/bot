@@ -3,16 +3,13 @@ import { statfs } from 'fs/promises'
 
 export default {
   command: ["status", "st"],
-  desc: "Muestra el estado del sistema (RAM, CPU, disco y uptime).",
+  desc: "Muestra el uso de recursos del bot.",
   run: async ({ msg, sock }) => {
-    const sent = await sock.sendMessage(msg.chat, { text: "Espera . . ." })
+    const sent = await sock.sendMessage(msg.chat, { text: "Espera . . ." }, { quoted: msg.raw })
 
-    const totalMem = os.totalmem()
-    const freeMem = os.freemem()
-    const usedMem = totalMem - freeMem
-    const memPercent = ((usedMem / totalMem) * 100).toFixed(1)
-
-    const cpuUsage = await getCpuUsage()
+    const mem = process.memoryUsage()
+    const usedMem = mem.rss
+    const cpuUsage = await getBotCpu()
 
     let disk = null
     try {
@@ -23,41 +20,39 @@ export default {
       disk = { total, used, percent: ((used / total) * 100).toFixed(1) }
     } catch {}
 
-    const text = `🌵 *¡Estado del sistema!*\n\n` +
-      `- 🏜️ *RAM:* ${toMB(usedMem)} MB / ${toMB(totalMem)} MB (${memPercent}%)\n` +
+    const text = `🌵 *¡Estado del bot!*\n\n` +
+      `- 🏜️ *RAM:* ${formatSize(usedMem)}\n` +
       `- ⚡ *CPU:* ${cpuUsage.toFixed(1)}%\n` +
-      `- 🪨 *Disco (/):* ${disk ? `${toMB(disk.used)} MB / ${toMB(disk.total)} MB (${disk.percent}%)` : 'No disponible'}\n` +
-      `- ☀️ *Uptime:* ${formatUptime(os.uptime())}\n\n` +
+      `- 🪨 *Disco:* ${disk ? `${formatSize(disk.used)} / ${formatSize(disk.total)} (${disk.percent}%)` : 'No disponible'}\n` +
+      `- ☀️ *Uptime:* ${formatUptime(process.uptime())}\n\n` +
       `> Estado actualizado correctamente.`
 
     await sock.sendMessage(msg.chat, {
       text,
       edit: sent.key
-    }, { quoted: msg.raw })
+    })
   }
 }
 
-const getCpuUsage = () => {
+const getBotCpu = () => {
   return new Promise((resolve) => {
-    const start = os.cpus()
+    const start = process.cpuUsage()
+    const startTime = Date.now()
     setTimeout(() => {
-      const end = os.cpus()
-      let idle = 0
-      let total = 0
-      for (let i = 0; i < start.length; i++) {
-        const s = start[i].times
-        const e = end[i].times
-        const sTotal = s.user + s.nice + s.sys + s.idle + s.irq
-        const eTotal = e.user + e.nice + e.sys + e.idle + e.irq
-        idle += e.idle - s.idle
-        total += eTotal - sTotal
-      }
-      resolve(total === 0 ? 0 : ((total - idle) / total) * 100)
+      const elapsed = (Date.now() - startTime) * 1000
+      const diff = process.cpuUsage(start)
+      const total = diff.user + diff.system
+      resolve(Math.min(100, (total / elapsed) * 100))
     }, 200)
   })
 }
 
-const toMB = (bytes) => (bytes / (1024 * 1024)).toFixed(0)
+const formatSize = (bytes) => {
+  if (!bytes) return '0 MB'
+  const mb = bytes / (1024 * 1024)
+  if (mb < 1024) return `${mb.toFixed(0)} MB`
+  return `${(mb / 1024).toFixed(2)} GB`
+}
 
 const formatUptime = (seconds) => {
   const days = Math.floor(seconds / 86400)
