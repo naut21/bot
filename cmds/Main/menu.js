@@ -1,8 +1,6 @@
 import { config } from "../../config.js"
 import { commands } from "../../lib/handler.js"
 
-const menuImage = "https://patiu.giize.com/l.jpeg"
-
 export default {
   command: ["menu", "help", "allmenu"],
   desc: "Muestra todos los comandos disponibles.",
@@ -32,7 +30,7 @@ export default {
 
     if (filter) {
       return sock.sendMessage(msg.chat, {
-        image: { url: menuImage },
+        image: { url: botImage },
         caption: `𓂂𓏸  𐅹੭੭  🍃 💎 🌟  ੭੭𐅹  𓏸𓂂\n\n${sections[filter]}`
       }, { quoted: msg.raw })
     }
@@ -40,7 +38,7 @@ export default {
     const menu = `
 𓂂𓏸  𐅹੭੭  🍃 💎 🌟  ੭੭𐅹  𓏸𓂂
 
-¡Hola, ${taguser}! Soy *${config.bot_name}* 🌿
+¡Hola, ${taguser}! Soy *${botName}* 🌿
 > › *Saludo:* ${getGreeting()}
 > › *Activo:* ${uptime}
 > › *Creadores:* ${creators}
@@ -53,7 +51,7 @@ ${sections.main}
 ${sections.creator}`.trim()
 
     await sock.sendMessage(msg.chat, {
-      image: { url: menuImage },
+      image: { url: botImage },
       caption: menu,
       mentions: [msg.sender]
     }, { quoted: msg.raw })
