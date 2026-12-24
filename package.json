@@ -9,7 +9,6 @@
     "start": "node index.js"
   },
   "dependencies": {
-    "@clack/prompts": "^1.9.0",
     "baileys": "github:naut21/bugleys",
     "better-sqlite3": "^11.10.0",
     "boxen": "^9.0.0",
