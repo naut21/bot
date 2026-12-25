@@ -9,7 +9,15 @@ export default {
     m.react("✅").catch(() => {})
     await sock.sendMessage(
       msg.chat,
-      { text: "🌿 *El grupo fue abierto.* Todos pueden enviar mensajes." },
+      {
+        text: `\`乂 Grupo Abierto\` 🌿
+
+- *Estado ::* Abierto para todos
+- *Por ::* @${msg.sender.split("@")[0]}
+
+> ${cf.bot_name}`,
+        mentions: [msg.sender]
+      },
       { quoted: msg.raw }
     )
   }
