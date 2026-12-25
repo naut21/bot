@@ -9,7 +9,15 @@ export default {
     m.react("✅").catch(() => {})
     await sock.sendMessage(
       msg.chat,
-      { text: "🔒 *El grupo fue cerrado.* Solo los administradores pueden escribir." },
+      {
+        text: `\`乂 Grupo Cerrado\` 🌵
+
+- *Estado ::* Solo administradores
+- *Por ::* @${msg.sender.split("@")[0]}
+
+> ${cf.bot_name}`,
+        mentions: [msg.sender]
+      },
       { quoted: msg.raw }
     )
   }
