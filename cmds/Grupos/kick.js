@@ -30,30 +30,36 @@ export default {
     if (mode === "num" || mode === "listnum") {
       const prefix = String(args[1] || "").replace(/\D/g, "")
       if (!prefix) {
+        m.react("🍂").catch(() => {})
         return sock.sendMessage(
           msg.chat,
-          {
-            text: `🪵 *Ingresa un prefijo de país.*\n> Ejemplo: \`${usedPrefix}${command} ${mode} +504\``
-          },
+          { text: `🪵 *Ingresa un prefijo de país.*\n> _Ejemplo:_ \`${usedPrefix}${command} ${mode} +504\`` },
           { quoted: msg.raw }
         )
       }
 
       const matched = participants.filter((p) => !isProtected(p) && digitsOf(p).startsWith(prefix))
       if (!matched.length) {
+        m.react("🍂").catch(() => {})
         return sock.sendMessage(
           msg.chat,
-          { text: `🪵 *No hay miembros con el prefijo +${prefix}.*` },
+          { text: `🪵 *No hay miembros con el prefijo* \`+${prefix}\`.` },
           { quoted: msg.raw }
         )
       }
 
       if (mode === "listnum") {
-        const list = matched.map((p) => `• @${p.id.split("@")[0]}`).join("\n")
+        const list = matched.map((p) => `- @${p.id.split("@")[0]}`).join("\n")
         return sock.sendMessage(
           msg.chat,
           {
-            text: `📋 *Usuarios con prefijo +${prefix} (${matched.length}):*\n\n${list}`,
+            text: `\`乂 Lista +${prefix}\` 🌾
+
+- *Total ::* ${matched.length}
+
+${list}
+
+> ${cf.bot_name}`,
             mentions: matched.map((p) => p.id)
           },
           { quoted: msg.raw }
@@ -62,9 +68,10 @@ export default {
 
       const victims = matched.filter((p) => !p.admin)
       if (!victims.length) {
+        m.react("🍂").catch(() => {})
         return sock.sendMessage(
           msg.chat,
-          { text: `🪵 *Todos los usuarios con +${prefix} son administradores.*` },
+          { text: `🪵 *Todos los usuarios con* \`+${prefix}\` *son administradores.*` },
           { quoted: msg.raw }
         )
       }
@@ -81,13 +88,22 @@ export default {
       m.react("✅").catch(() => {})
       return sock.sendMessage(
         msg.chat,
-        { text: `🌿 *Proceso completado:* ${removed}/${victims.length} expulsados.` },
+        {
+          text: `\`乂 Limpieza +${prefix}\` 🌵
+
+- *Expulsados ::* ${removed} / ${victims.length}
+- *Por ::* @${msg.sender.split("@")[0]}
+
+> ${cf.bot_name}`,
+          mentions: [msg.sender]
+        },
         { quoted: msg.raw }
       )
     }
 
     const target = msg.mentionedJid?.[0] || msg.quoted?.sender
     if (!target) {
+      m.react("🍂").catch(() => {})
       return sock.sendMessage(
         msg.chat,
         { text: "🪵 *Menciona o responde al usuario que deseas expulsar.*" },
@@ -98,26 +114,27 @@ export default {
     const user = participants.find((p) =>
       [p.id, p.lid, p.phoneNumber].filter(Boolean).some((id) => areJidsSameUser(id, target))
     )
-    if (!user)
+    if (!user || isProtected(user)) {
+      m.react("🍂").catch(() => {})
       return sock.sendMessage(
         msg.chat,
-        { text: "🪵 *Ese usuario no está en el grupo.*" },
+        { text: user ? "🪵 *No puedes expulsar a ese usuario.*" : "🪵 *Ese usuario no está en el grupo.*" },
         { quoted: msg.raw }
       )
-    if (isProtected(user))
-      return sock.sendMessage(
-        msg.chat,
-        { text: "🪵 *No puedes expulsar a ese usuario.*" },
-        { quoted: msg.raw }
-      )
+    }
 
     await sock.groupParticipantsUpdate(msg.chat, [user.id], "remove")
     m.react("✅").catch(() => {})
     await sock.sendMessage(
       msg.chat,
       {
-        text: `🌿 *@${user.id.split("@")[0]}* fue expulsado del grupo.`,
-        mentions: [user.id]
+        text: `\`乂 Usuario Expulsado\` 🌵
+
+- *Usuario ::* @${user.id.split("@")[0]}
+- *Por ::* @${msg.sender.split("@")[0]}
+
+> ${cf.bot_name}`,
+        mentions: [user.id, msg.sender]
       },
       { quoted: msg.raw }
     )
