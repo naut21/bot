@@ -3,12 +3,14 @@ const MAX_TEXT_LEN = 65000
 
 export default {
   command: ["get", "fetch"],
-  desc: "Hace fetch a una URL (JSON, texto o media).",
+  help: ["Get"],
+  desc: ["Hace fetch a una URL (JSON, texto o media)."],
   usage: "<url> [-H Header: Valor]",
   creator: true,
   run: async ({ m, msg, sock, text, usedPrefix = ".", command = "get" }) => {
     const raw = String(text || "").trim()
     if (!raw) {
+      m.react("🍂").catch(() => {})
       return sock.sendMessage(msg.chat, {
         text: `🌵 *¡Falta la URL!*\n\n- 🌐 *Uso:* ${usedPrefix}${command} <url>\n\n> Headers opcionales:\n${usedPrefix}${command} https://ejemplo.com -H "Authorization: Bearer token"\nO en líneas separadas:\nHeader: Valor`
       }, { quoted: msg.raw })
@@ -16,6 +18,7 @@ export default {
 
     const { url, headers } = parseInput(raw)
     if (!url || !/^https?:\/\//i.test(url)) {
+      m.react("🍂").catch(() => {})
       return sock.sendMessage(msg.chat, {
         text: "🌵 *¡URL inválida!*\n\n- ⚠️ Debe empezar con `http://` o `https://`."
       }, { quoted: msg.raw })
@@ -76,6 +79,7 @@ export default {
 
       m.react("✅").catch(() => {})
     } catch (e) {
+      m.react("🍂").catch(() => {})
       await sock.sendMessage(msg.chat, {
         text: `🌵 *¡Error al hacer fetch!*\n\n- ⚠️ ${e?.message || "Fallo desconocido"}`
       }, { quoted: msg.raw })

@@ -3,42 +3,50 @@ import { statfs, readFile } from 'fs/promises'
 
 export default {
   command: ["status", "st"],
-  desc: "Muestra el uso de recursos del bot.",
-  run: async ({ msg, sock }) => {
-    const start = Date.now()
-    const sent = await sock.sendMessage(msg.chat, { text: "Espera . . ." }, { quoted: msg.raw })
-    const ping = Date.now() - start
+  help: ["Status"],
+  desc: ["Muestra el uso de recursos del bot."],
+  run: async ({ m, msg, sock }) => {
+    m.react("⏳").catch(() => {})
+    try {
+      const start = Date.now()
+      const sent = await sock.sendMessage(msg.chat, { text: "Espera . . ." }, { quoted: msg.raw })
+      const ping = Date.now() - start
 
-    const [cpu, distro, disk] = await Promise.all([getCpu(), getDistro(), getDisk()])
+      const [cpu, distro, disk] = await Promise.all([getCpu(), getDistro(), getDisk()])
 
-    const cpus = os.cpus()
-    const model = cpus[0]?.model.replace(/\s+/g, ' ').trim() || 'No disponible'
-    const cores = os.availableParallelism?.() || cpus.length
-    const speed = cpus[0]?.speed ? `${(cpus[0].speed / 1000).toFixed(2)} GHz` : 'N/D'
+      const cpus = os.cpus()
+      const model = cpus[0]?.model.replace(/\s+/g, " ").trim() || "No disponible"
+      const cores = os.availableParallelism?.() || cpus.length
+      const speed = cpus[0]?.speed ? `${(cpus[0].speed / 1000).toFixed(2)} GHz` : "N/D"
 
-    const totalRam = os.totalmem()
-    const usedRam = totalRam - os.freemem()
+      const totalRam = os.totalmem()
+      const usedRam = totalRam - os.freemem()
 
-    const text = `🌵 *¡Estado del bot!*\n\n` +
-      `*🖥️ VPS*\n` +
-      `- 🐧 *Sistema:* ${distro}\n` +
-      `- 🧩 *Kernel:* ${os.release()} (${os.arch()})\n` +
-      `- 🧠 *Procesador:* ${model}\n` +
-      `- 🔢 *Núcleos:* ${cores} (${speed})\n` +
-      `- ⚡ *CPU total:* ${cpu.system.toFixed(1)}%\n` +
-      `- 📊 *Carga (1/5/15m):* ${os.loadavg().map(n => n.toFixed(2)).join(' / ')}\n` +
-      `- 🏜️ *RAM:* ${formatSize(usedRam)} / ${formatSize(totalRam)} (${percent(usedRam, totalRam)}%)\n` +
-      `- 🪨 *Disco:* ${disk ? `${formatSize(disk.used)} / ${formatSize(disk.total)} (${percent(disk.used, disk.total)}%)` : 'No disponible'}\n` +
-      `- 🕰️ *Encendida:* ${formatUptime(os.uptime())}\n\n` +
-      `*🤖 Bot*\n` +
-      `- 🏜️ *RAM:* ${formatSize(process.memoryUsage().rss)}\n` +
-      `- ⚡ *CPU:* ${cpu.bot.toFixed(1)}%\n` +
-      `- 🟢 *Node.js:* ${process.version}\n` +
-      `- 📡 *Respuesta:* ${ping} ms\n` +
-      `- ☀️ *Uptime:* ${formatUptime(process.uptime())}\n\n` +
-      `> Estado actualizado correctamente.`
+      const text = `\`乂 Bot Status\` 🍁
 
-    await sock.sendMessage(msg.chat, { text, edit: sent.key })
+- *Sistema ::* ${distro}
+- *Kernel ::* ${os.release()} (${os.arch()})
+- *Procesador ::* ${model}
+- *Núcleos ::* ${cores} (${speed})
+- *CPU total ::* ${cpu.system.toFixed(1)}%
+- *Carga ::* ${os.loadavg().map((n) => n.toFixed(2)).join(" / ")}
+- *RAM sistema ::* ${formatSize(usedRam)} / ${formatSize(totalRam)} (${percent(usedRam, totalRam)}%)
+- *Disco ::* ${disk ? `${formatSize(disk.used)} / ${formatSize(disk.total)} (${percent(disk.used, disk.total)}%)` : "No disponible"}
+- *Encendida ::* ${formatUptime(os.uptime())}
+- *RAM bot ::* ${formatSize(process.memoryUsage().rss)}
+- *CPU bot ::* ${cpu.bot.toFixed(1)}%
+- *Node.js ::* ${process.version}
+- *Respuesta ::* ${ping} ms
+- *Uptime ::* ${formatUptime(process.uptime())}
+
+> ${cf.bot_name}`
+
+      await sock.sendMessage(msg.chat, { text, edit: sent.key })
+      m.react("✅").catch(() => {})
+    } catch (e) {
+      m.react("🍂").catch(() => {})
+      throw e
+    }
   }
 }
 

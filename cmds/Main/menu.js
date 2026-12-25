@@ -12,9 +12,11 @@ const iconFor = (cat) => categoryIcons[cat.toLowerCase()] || "🌿"
 
 export default {
   command: ["menu", "help", "allmenu"],
-  desc: "Muestra todos los comandos disponibles.",
+  help: ["Menu"],
+  desc: ["Muestra todos los comandos disponibles."],
   usage: "[categoría]",
-  run: async ({ msg, sock, args, usedPrefix = "." }) => {
+  run: async ({ m, msg, sock, args, usedPrefix = "." }) => {
+    m.react("🪴").catch(() => {})
     const taguser = `@${String(msg.sender || "").split("@")[0].split(":")[0]}`
     const uptime = clockString(process.uptime() * 1000)
     const creators = [config.creator].flat().join(", ")
@@ -24,17 +26,19 @@ export default {
       return a.localeCompare(b)
     })
 
-    const total = categories.reduce((sum, cat) => sum + cmdsByCategory[cat].length, 0)
+    const total = categories.reduce((sum, cat) => sum + cmdsByCategory[cat].reduce((n, c) => n + (c.help?.length || 0), 0), 0)
     const renderSection = (cat) => {
       const icon = iconFor(cat)
       const items = cmdsByCategory[cat]
         .filter((c) => c.help?.length)
-        .map((c) => {
-          const alias = `${usedPrefix}${c.help[0]}`
-          const usage = c.usage ? ` *${c.usage}*` : ""
-          const desc = c.desc ? `\n> _${c.desc}_` : ""
+        .flatMap((c) => c.help.map((name, index) => {
+          const alias = ` ${name}`
+          const usageText = c.usage?.[index] || c.usage?.[0] || ""
+          const usage = usageText ? ` *${usageText}*` : ""
+          const descText = c.desc?.[index] ?? c.desc?.[0] ?? ""
+          const desc = descText ? `\n> _${descText}_` : ""
           return `ර ׄ ${icon}˚ ${alias}${usage}${desc}`
-        })
+        }))
         .join("\n")
       return `𓂂𓏸  𐅹੭੭   *\`${cat}\`*   ${icon}✦\n${items}`
     }

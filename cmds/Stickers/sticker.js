@@ -4,21 +4,22 @@ import { readFileSync, rmSync, writeFileSync } from "fs"
 import { tmpdir } from "os"
 import { join } from "path"
 import webp from "node-webpmux"
-import { downloadMediaMessage, isJidBot, isJidMetaAI, isJidNewsletter, isJidStatusBroadcast } from "baileys"
+import { downloadMediaMessage } from "baileys"
 
 const types = new Set(["imageMessage", "videoMessage", "stickerMessage"])
 const MAX_SECONDS = 30
 const MAX_ANIM_BYTES = 480_000
 const MAX_SOUND_BYTES = 950_000
 const tmp = (ext) => join(tmpdir(), `${randomBytes(6).toString("hex")}.${ext}`)
-const canHaveSound = (jid) => !(isJidNewsletter(jid) || isJidStatusBroadcast(jid) || isJidBot(jid) || isJidMetaAI(jid))
 
 export default {
   command: ["sticker", "s"],
-  desc: "Convierte imágenes, videos, gifs o stickers a sticker (conserva audio).",
+  help: ["Sticker"],
+  desc: ["Convierte imágenes, videos, gifs o stickers a sticker (conserva audio)."],
   run: async ({ m, msg, sock, text, usedPrefix = ".", command = "s" }) => {
     const target = types.has(msg.type) ? msg : (types.has(msg.quoted?.type) ? msg.quoted : null)
     if (!target) {
+      m.react("🍂").catch(() => {})
       return sock.sendMessage(msg.chat, {
         text: `🌵 *¡Falta la imagen o video!*\n\n- 🎭 *Uso:* Responde a una imagen, video, gif o sticker con ${usedPrefix}${command} [pack | autor]\n\n> Ejemplo: ${usedPrefix}${command} Mi pack | Mi nombre`
       }, { quoted: msg.raw })
@@ -26,6 +27,7 @@ export default {
 
     const mediaMsg = target.message?.[target.type]
     if (target.type === "videoMessage" && (mediaMsg?.seconds || 0) > MAX_SECONDS) {
+      m.react("🍂").catch(() => {})
       return sock.sendMessage(msg.chat, {
         text: `🌵 *¡Video muy largo!*\n\n- ⏱️ El video no puede durar más de *${MAX_SECONDS} segundos*.`
       }, { quoted: msg.raw })
@@ -35,10 +37,10 @@ export default {
     const pack = packRaw || botName || "Sticker Pack"
     const author = authorRaw || (packRaw ? "" : msg.pushName || "")
 
-    m.react("🕒").catch(() => {})
+    m.react("⏳").catch(() => {})
     try {
       const buffer = await downloadMediaMessage({ key: target.key, message: target.message }, "buffer", {}, { reuploadRequest: sock.updateMediaMessage })
-      const isVideoWithAudio = target.type === "videoMessage" && !/gif/i.test(mediaMsg?.mimetype || "") && canHaveSound(msg.chat)
+      const isVideoWithAudio = target.type === "videoMessage" && !/gif/i.test(mediaMsg?.mimetype || "")
 
       const [rawSticker, sound] = await Promise.all([
         target.type === "stickerMessage" ? buffer : toWebp(buffer, mediaMsg?.mimetype || ""),
@@ -52,6 +54,7 @@ export default {
       }, { quoted: msg.raw })
       m.react("✅").catch(() => {})
     } catch (e) {
+      m.react("🍂").catch(() => {})
       await sock.sendMessage(msg.chat, {
         text: `🌵 *¡Error al crear el sticker!*\n\n- ⚠️ ${e?.message || "Fallo desconocido"}\n\n> Intenta de nuevo.`
       }, { quoted: msg.raw })
