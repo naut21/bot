@@ -4,6 +4,7 @@ const categoryIcons = {
   main: "🍵",
   creator: "🍃",
   descargas: "📤",
+  grupos: "🌳",
   stickers: "🍦",
   general: "📦"
 }
