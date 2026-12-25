@@ -2,8 +2,12 @@ import makeWASocket, {
   Browsers,
   DisconnectReason,
   bytesToCrockford,
-  fetchLatestBaileysVersion,
+  defaultReconnectPolicy,
+  isJidBroadcast,
+  jidNormalizedUser,
   makeCacheableSignalKeyStore,
+  proto,
+  toNumber,
   useMultiFileAuthState,
   useSqliteAuthState
 } from "baileys"
@@ -19,7 +23,7 @@ import figlet from "figlet"
 import gradient from "gradient-string"
 import { handle, load } from "./lib/handler.js"
 import { serialize } from "./lib/serialize.js"
-import { get, save, watch } from "./lib/cache.js"
+import { close as closeCache, get, save, watch } from "./lib/cache.js"
 import { logger } from "./lib/logger.js"
 import { config } from "./config.js"
 
@@ -29,6 +33,22 @@ const authDb = path.join(sessionDir, "auth.sqlite")
 const qrFile = path.join(root, "qr.png")
 const qrTmp = path.join(root, "qr.png.tmp")
 
+const ALLOWED_SYNC_TYPES = new Set([
+  proto.HistorySync.HistorySyncType.INITIAL_BOOTSTRAP,
+  proto.HistorySync.HistorySyncType.NON_BLOCKING_DATA,
+  proto.HistorySync.HistorySyncType.PUSH_NAME
+])
+
+const FATAL_RESET_CODES = new Set([
+  DisconnectReason.loggedOut,
+  DisconnectReason.multideviceMismatch
+])
+
+const FATAL_STOP_CODES = new Set([
+  DisconnectReason.connectionReplaced,
+  DisconnectReason.forbidden
+])
+
 const seen = new Set()
 const groups = new Map()
 const mediaStore = new Map()
@@ -36,36 +56,40 @@ const mediaCache = {
   get: (key) => mediaStore.get(key),
   set: (key, value) => {
     mediaStore.set(key, value)
-    if (mediaStore.size > 100) mediaStore.delete(mediaStore.keys().next().value)
+    if (mediaStore.size > 150) mediaStore.delete(mediaStore.keys().next().value)
   },
   del: (key) => mediaStore.delete(key)
 }
 const silent = { level: "silent", info() {}, warn() {}, error() {}, debug() {}, trace() {}, fatal() {}, child() { return silent } }
 
 let sock
+let session
 let method
 let phone
 let starting = false
+let shuttingDown = false
 let pairingRequested = false
-let usingSavedSession = false
-let retries = 0
-let connectedOnce = false
+let fetchedGroupsOnce = false
+
+async function closeSession() {
+  try { session?.close?.() } catch {}
+  session = undefined
+}
 
 async function openSession() {
+  await closeSession()
   await fs.promises.mkdir(sessionDir, { recursive: true })
   try {
-    const sqlite = await import("node:sqlite")
-    if (typeof (sqlite.DatabaseSync ?? sqlite.Database) === "function") {
-      return await useSqliteAuthState({ dbPath: authDb, driver: "node:sqlite" })
-    }
+    return await useSqliteAuthState({ dbPath: authDb })
   } catch {
     await fs.promises.rm(sessionDir, { recursive: true, force: true })
     await fs.promises.mkdir(sessionDir, { recursive: true })
     try {
-      return await useSqliteAuthState({ dbPath: authDb, driver: "node:sqlite" })
-    } catch {}
+      return await useSqliteAuthState({ dbPath: authDb })
+    } catch {
+      return useMultiFileAuthState(path.join(sessionDir, "files"))
+    }
   }
-  return useMultiFileAuthState(path.join(sessionDir, "files"))
 }
 
 function ask(question) {
@@ -118,6 +142,7 @@ async function requestPairing() {
     ))
     console.log("")
   } catch (error) {
+    pairingRequested = false
     logger.error(error?.message || String(error))
   }
 }
@@ -130,7 +155,9 @@ function formatPhone(jid) {
 }
 
 function cacheGroup(data) {
-  if (data?.id) groups.set(data.id, { data, expire: Date.now() + 600000 })
+  if (!data?.id) return
+  groups.set(data.id, { data, expire: Date.now() + 600000 })
+  if (groups.size > 500) groups.delete(groups.keys().next().value)
 }
 
 async function getGroup(jid) {
@@ -153,13 +180,14 @@ async function onGroupParticipants({ id, action, participants } = {}) {
   try {
     const meta = await getGroup(id)
     for (const entry of Array.isArray(participants) ? participants : []) {
-      const jid = typeof entry === "string" ? entry : (entry?.phoneNumber || entry?.jid || entry?.id || entry?.lid || "")
-      if (!jid) continue
+      const rawJid = typeof entry === "string" ? entry : (entry?.phoneNumber || entry?.jid || entry?.id || entry?.lid || "")
+      if (!rawJid) continue
+      const mention = jidNormalizedUser(rawJid)
       const text = template
-        .replace(/@user/g, `@${String(jid).split("@")[0].split(":")[0]}`)
+        .replace(/@user/g, `@${mention.split("@")[0]}`)
         .replace(/@group/g, meta?.subject || meta?.name || id)
         .replace(/@desc/g, meta?.description || "")
-      await sock.sendMessage(id, { text, mentions: [String(jid).replace(/:\d+@/, "@")] })
+      await sock.sendMessage(id, { text, mentions: [mention] })
     }
   } catch (error) {
     logger.error(`Error en bienvenida/despedida: ${error?.message || error}`)
@@ -167,7 +195,7 @@ async function onGroupParticipants({ id, action, participants } = {}) {
 }
 
 async function onMessage(raw) {
-  if (!raw.message || Date.now() - Number(raw.messageTimestamp) * 1000 > 60000) return
+  if (!raw.message || Date.now() - toNumber(raw.messageTimestamp) * 1000 > 60000) return
   const id = raw.key?.id
   if (!id || seen.has(id)) return
   seen.add(id)
@@ -175,7 +203,41 @@ async function onMessage(raw) {
   await handle(serialize(raw, sock), sock)
 }
 
+async function teardownSocket() {
+  const current = sock
+  sock = undefined
+  if (current) {
+    try { await current.destroy() } catch {}
+  }
+}
+
+function handleFinalClose(code) {
+  if (shuttingDown) return
+
+  if (FATAL_STOP_CODES.has(code)) {
+    logger.error("Sesión detenida (reemplazada o bloqueada). Revisa tu dispositivo y vuelve a iniciar el bot.")
+    return
+  }
+
+  if (FATAL_RESET_CODES.has(code)) {
+    logger.warn("Sesión cerrada o inválida. Limpiando sesión para vincular de nuevo...")
+    method = undefined
+    fetchedGroupsOnce = false
+    teardownSocket()
+      .then(closeSession)
+      .then(() => fs.promises.rm(sessionDir, { recursive: true, force: true }))
+      .then(() => setTimeout(start, 1500))
+    return
+  }
+
+  teardownSocket()
+    .then(closeSession)
+    .then(() => setTimeout(start, 2000))
+}
+
 function registerEvents() {
+  sock.ev.on("creds.update", () => session?.saveCreds?.())
+
   sock.ev.on("connection.update", ({ connection, lastDisconnect, qr }) => {
     if (qr) {
       if (method === "qr") showQr(qr).catch((e) => logger.error(e?.message || String(e)))
@@ -183,35 +245,24 @@ function registerEvents() {
     }
 
     if (connection === "open") {
-      connectedOnce = true
-      usingSavedSession = false
-      retries = 0
+      pairingRequested = false
       removeQrImage()
       const user = sock.user?.name || sock.user?.id || ""
       console.log(boxen(
         `${chalk.green.bold("● Conectado correctamente")}\n${chalk.gray("Usuario:")} ${chalk.white(`@${user}`)}\n${chalk.gray("Número:")} ${chalk.white(formatPhone(sock.user?.id))}`,
         { padding: { top: 0, bottom: 0, left: 1, right: 1 }, borderStyle: "round", borderColor: "green", title: " WhatsApp ", titleAlignment: "left" }
       ))
-      sock.groupFetchAllParticipating().catch(() => {})
+      if (!fetchedGroupsOnce) {
+        fetchedGroupsOnce = true
+        sock.groupFetchAllParticipating().catch(() => {})
+      }
     }
 
     if (connection === "close") {
       removeQrImage()
       const code = lastDisconnect?.error?.output?.statusCode
-      console.clear()
+      if (code !== DisconnectReason.restartRequired) pairingRequested = false
       logger.warn(`Conexión cerrada (código: ${code ?? "desconocido"}): ${lastDisconnect?.error?.message || "sin detalle"}`)
-
-      const resetSession = code === DisconnectReason.loggedOut || (usingSavedSession && ++retries >= 3)
-      if (resetSession) {
-        logger.warn(code === DisconnectReason.loggedOut ? "Sesión cerrada." : "La sesión guardada no es válida, se borrará para vincular de nuevo.")
-        method = undefined
-        usingSavedSession = false
-        retries = 0
-        fs.promises.rm(sessionDir, { recursive: true, force: true }).then(() => setTimeout(start, 1500))
-        return
-      }
-      if (usingSavedSession) logger.warn(`Reintentando con la sesión guardada (${retries}/3)...`)
-      setTimeout(start, 2000)
     }
   })
 
@@ -223,34 +274,29 @@ function registerEvents() {
     }
   })
 
-  sock.ev.on("groups.update", (updates) => {
+  const syncGroups = (updates) => {
     for (const u of Array.isArray(updates) ? updates : [updates]) {
-      if (u.participants) cacheGroup(u)
-      else if (u.id) groups.delete(u.id)
+      if (u?.participants) cacheGroup(u)
+      else if (u?.id) groups.delete(u.id)
     }
-  })
-
+  }
+  sock.ev.on("groups.upsert", syncGroups)
+  sock.ev.on("groups.update", syncGroups)
   sock.ev.on("group-participants.update", onGroupParticipants)
 }
 
 async function start() {
-  if (starting) return
+  if (starting || shuttingDown) return
   starting = true
   try {
     console.info("")
     logger.rule()
-    await load()
 
-    const session = await openSession()
+    await teardownSocket()
+    session = await openSession()
     const hasSession = Boolean(session.state.creds?.registered || session.state.creds?.me?.id || session.state.creds?.account)
-    if (hasSession && !connectedOnce && !usingSavedSession && !method) {
-      usingSavedSession = true
-      retries = 0
-    }
 
     if (!hasSession && !method) {
-      usingSavedSession = false
-      retries = 0
       method = await chooseLinkType()
       if (method === "pairing") {
         if (process.stdin.isTTY) {
@@ -266,26 +312,27 @@ async function start() {
       }
     }
 
-    const latest = await fetchLatestBaileysVersion().catch(() => null)
-    const version = Array.isArray(latest?.version) && latest.version.length === 3 && latest.version.every(Number.isInteger)
-      ? latest.version
-      : undefined
-    const browser = method === "pairing"
-      ? (typeof Browsers.safari === "function" ? Browsers.safari("MacOS") : Browsers.macOS("Safari"))
-      : Browsers.android("13")
+    const browser = method === "pairing" ? Browsers.macOS("Safari") : Browsers.ubuntu("Chrome")
 
     pairingRequested = false
     sock = makeWASocket({
-      ...(version ? { version } : {}),
       auth: { creds: session.state.creds, keys: makeCacheableSignalKeyStore(session.state.keys, silent) },
       logger: silent,
       browser,
+      autoConnect: false,
+      reconnect: (info) => {
+        const delay = defaultReconnectPolicy(info)
+        if (delay === false) queueMicrotask(() => handleFinalClose(info.statusCode))
+        return delay
+      },
       syncFullHistory: false,
-      shouldSyncHistoryMessage: () => false,
+      shouldSyncHistoryMessage: ({ syncType }) => ALLOWED_SYNC_TYPES.has(syncType),
+      shouldIgnoreJid: (jid) => isJidBroadcast(jid),
       fireInitQueries: false,
       markOnlineOnConnect: false,
       emitOwnEvents: false,
-      enableRecentMessageCache: false,
+      enableRecentMessageCache: true,
+      enableAutoSessionRecreation: true,
       generateHighQualityLinkPreview: false,
       qrTimeout: 120000,
       mediaCache,
@@ -293,9 +340,9 @@ async function start() {
       cachedGroupMetadata: getGroup
     })
 
-    sock.ev.on("creds.update", session.saveCreds)
     watch(sock)
     registerEvents()
+    sock.connect().catch(() => {})
   } catch (error) {
     logger.error(error?.message || String(error))
     setTimeout(start, 3000)
@@ -304,7 +351,25 @@ async function start() {
   }
 }
 
+async function shutdown(signal) {
+  if (shuttingDown) return
+  shuttingDown = true
+  logger.warn(`Cerrando bot (${signal})...`)
+  await removeQrImage()
+  await teardownSocket()
+  await closeSession()
+  closeCache()
+  process.exit(0)
+}
+
+process.on("SIGINT", () => shutdown("SIGINT"))
+process.on("SIGTERM", () => shutdown("SIGTERM"))
+process.on("unhandledRejection", (err) => logger.error("Unhandled rejection:", err?.message || err))
+process.on("uncaughtException", (err) => logger.error("Uncaught exception:", err?.stack || err?.message || err))
+
 await removeQrImage()
+await load()
+
 let header
 try {
   header = gradient.pastel.multiline(figlet.textSync(config.bot_name, { font: "Small" }).trimEnd())
@@ -312,7 +377,7 @@ try {
   header = chalk.cyan.bold(config.bot_name)
 }
 console.clear()
-console.log(boxen(`${header}\n${chalk.gray("WhatsApp bot")} ${chalk.dim("•")} ${chalk.cyan("Baileys")}`, {
+console.log(boxen(`${header}\n${chalk.gray("WhatsApp bot")} ${chalk.dim("•")} ${chalk.cyan("Bugleys")}`, {
   padding: { top: 0, bottom: 0, left: 1, right: 1 },
   borderStyle: "round",
   borderColor: "cyan",
