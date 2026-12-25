@@ -27,7 +27,7 @@ import { extractText, serialize } from "./lib/serialize.js"
 import { close as closeCache, get, save, watch } from "./lib/cache.js"
 import { logger } from "./lib/logger.js"
 import { config } from "./config.js"
-
+process.env.TMPDIR = './temp';
 const root = path.dirname(fileURLToPath(import.meta.url))
 const sessionDir = path.join(root, "data", "sesion", "session")
 const authDb = path.join(sessionDir, "auth.sqlite")
