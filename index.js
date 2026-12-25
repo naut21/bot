@@ -282,6 +282,9 @@ function registerEvents() {
 }
 
 async function start() {
+  if (!fs.existsSync("./temp")) {
+    fs.mkdirSync("./temp", { recursive: true });
+  }
   if (starting || shuttingDown) return
   starting = true
   try {
