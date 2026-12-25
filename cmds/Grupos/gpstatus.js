@@ -9,6 +9,7 @@ export default {
     const caption = (text || (msg.quoted ? src.text : "") || "").trim()
 
     if (src.type === "imageMessage" || src.type === "videoMessage") {
+      m.react("⏳").catch(() => {})
       const media = await src.download()
       const isVideo = src.type === "videoMessage"
       await sock.sendMessage(
@@ -25,11 +26,10 @@ export default {
     }
 
     if (!caption) {
+      m.react("🍂").catch(() => {})
       return sock.sendMessage(
         msg.chat,
-        {
-          text: "🪵 *Escribe un texto o responde a una imagen/video para publicar el estado del grupo.*"
-        },
+        { text: "🪵 *Escribe un texto o responde a una imagen/video para publicar el estado del grupo.*" },
         { quoted: msg.raw }
       )
     }
