@@ -4,13 +4,14 @@ import { readFileSync, rmSync, writeFileSync } from "fs"
 import { tmpdir } from "os"
 import { join } from "path"
 import webp from "node-webpmux"
-import { downloadMediaMessage } from "baileys"
+import { downloadMediaMessage, isJidBot, isJidMetaAI, isJidNewsletter, isJidStatusBroadcast } from "baileys"
 
 const types = new Set(["imageMessage", "videoMessage", "stickerMessage"])
 const MAX_SECONDS = 30
 const MAX_ANIM_BYTES = 480_000
 const MAX_SOUND_BYTES = 950_000
 const tmp = (ext) => join(tmpdir(), `${randomBytes(6).toString("hex")}.${ext}`)
+const canHaveSound = (jid) => !(isJidNewsletter(jid) || isJidStatusBroadcast(jid) || isJidBot(jid) || isJidMetaAI(jid))
 
 export default {
   command: ["sticker", "s"],
@@ -37,7 +38,7 @@ export default {
     m.react("🕒").catch(() => {})
     try {
       const buffer = await downloadMediaMessage({ key: target.key, message: target.message }, "buffer", {}, { reuploadRequest: sock.updateMediaMessage })
-      const isVideoWithAudio = target.type === "videoMessage" && !/gif/i.test(mediaMsg?.mimetype || "")
+      const isVideoWithAudio = target.type === "videoMessage" && !/gif/i.test(mediaMsg?.mimetype || "") && canHaveSound(msg.chat)
 
       const [rawSticker, sound] = await Promise.all([
         target.type === "stickerMessage" ? buffer : toWebp(buffer, mediaMsg?.mimetype || ""),
