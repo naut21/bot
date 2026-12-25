@@ -6,6 +6,7 @@ import makeWASocket, {
   isJidBroadcast,
   jidNormalizedUser,
   makeCacheableSignalKeyStore,
+  normalizeMessageContent,
   proto,
   toNumber,
   useMultiFileAuthState,
@@ -21,8 +22,8 @@ import chalk from "chalk"
 import boxen from "boxen"
 import figlet from "figlet"
 import gradient from "gradient-string"
-import { handle, load } from "./lib/handler.js"
-import { serialize } from "./lib/serialize.js"
+import { handle, load, matchCommand } from "./lib/handler.js"
+import { extractText, serialize } from "./lib/serialize.js"
 import { close as closeCache, get, save, watch } from "./lib/cache.js"
 import { logger } from "./lib/logger.js"
 import { config } from "./config.js"
@@ -33,33 +34,43 @@ const authDb = path.join(sessionDir, "auth.sqlite")
 const qrFile = path.join(root, "qr.png")
 const qrTmp = path.join(root, "qr.png.tmp")
 
-const ALLOWED_SYNC_TYPES = new Set([
+const ALLOWED_SYNC = new Set([
   proto.HistorySync.HistorySyncType.INITIAL_BOOTSTRAP,
   proto.HistorySync.HistorySyncType.NON_BLOCKING_DATA,
   proto.HistorySync.HistorySyncType.PUSH_NAME
 ])
+const FATAL_RESET = new Set([DisconnectReason.loggedOut, DisconnectReason.multideviceMismatch])
+const FATAL_STOP = new Set([DisconnectReason.connectionReplaced, DisconnectReason.forbidden])
 
-const FATAL_RESET_CODES = new Set([
-  DisconnectReason.loggedOut,
-  DisconnectReason.multideviceMismatch
-])
-
-const FATAL_STOP_CODES = new Set([
-  DisconnectReason.connectionReplaced,
-  DisconnectReason.forbidden
-])
+function makeCache(max, ttlMs = 0) {
+  const map = new Map()
+  const read = (key) => {
+    const entry = map.get(key)
+    if (!entry) return undefined
+    if (ttlMs && entry.exp < Date.now()) { map.delete(key); return undefined }
+    return entry.val
+  }
+  const write = (key, val) => {
+    map.set(key, { val, exp: ttlMs ? Date.now() + ttlMs : 0 })
+    if (map.size > max) map.delete(map.keys().next().value)
+  }
+  return {
+    get: read,
+    set: write,
+    del: (key) => map.delete(key),
+    mget: (keys) => Object.fromEntries(keys.map((k) => [k, read(k)]).filter(([, v]) => v !== undefined)),
+    mset: (entries) => { for (const { key, value } of entries) write(key, value) },
+    flushAll: () => map.clear()
+  }
+}
 
 const seen = new Set()
-const groups = new Map()
-const mediaStore = new Map()
-const mediaCache = {
-  get: (key) => mediaStore.get(key),
-  set: (key, value) => {
-    mediaStore.set(key, value)
-    if (mediaStore.size > 150) mediaStore.delete(mediaStore.keys().next().value)
-  },
-  del: (key) => mediaStore.delete(key)
-}
+const groups = makeCache(500, 30 * 60 * 1000)
+const pendingGroups = new Map()
+const signalKeyCache = makeCache(4000, 30 * 60 * 1000)
+const userDevicesCache = makeCache(2000, 30 * 60 * 1000)
+const msgRetryCounterCache = makeCache(1000, 60 * 60 * 1000)
+const mediaCache = makeCache(150, 60 * 60 * 1000)
 const silent = { level: "silent", info() {}, warn() {}, error() {}, debug() {}, trace() {}, fatal() {}, child() { return silent } }
 
 let sock
@@ -69,26 +80,18 @@ let phone
 let starting = false
 let shuttingDown = false
 let pairingRequested = false
-let fetchedGroupsOnce = false
-
-async function closeSession() {
-  try { session?.close?.() } catch {}
-  session = undefined
-}
+let warmedUp = false
 
 async function openSession() {
-  await closeSession()
+  try { session?.close?.() } catch {}
+  session = undefined
   await fs.promises.mkdir(sessionDir, { recursive: true })
   try {
     return await useSqliteAuthState({ dbPath: authDb })
   } catch {
     await fs.promises.rm(sessionDir, { recursive: true, force: true })
     await fs.promises.mkdir(sessionDir, { recursive: true })
-    try {
-      return await useSqliteAuthState({ dbPath: authDb })
-    } catch {
-      return useMultiFileAuthState(path.join(sessionDir, "files"))
-    }
+    return useSqliteAuthState({ dbPath: authDb }).catch(() => useMultiFileAuthState(path.join(sessionDir, "files")))
   }
 }
 
@@ -113,9 +116,7 @@ async function chooseLinkType() {
   }
 }
 
-async function removeQrImage() {
-  await Promise.all([qrFile, qrTmp].map((f) => fs.promises.rm(f, { force: true }).catch(() => {})))
-}
+const removeQrImage = () => Promise.all([qrFile, qrTmp].map((f) => fs.promises.rm(f, { force: true }).catch(() => {})))
 
 async function showQr(qr) {
   logger.info("Generando código QR.")
@@ -154,28 +155,22 @@ function formatPhone(jid) {
   return `+${digits.startsWith("52") ? "52 " : ""}${(rest.match(/.{3}/g) || []).join(" ")}`.trim()
 }
 
-function cacheGroup(data) {
-  if (!data?.id) return
-  groups.set(data.id, { data, expire: Date.now() + 600000 })
-  if (groups.size > 500) groups.delete(groups.keys().next().value)
-}
-
-async function getGroup(jid) {
+function getGroup(jid) {
   const cached = groups.get(jid)
-  if (cached && cached.expire > Date.now()) return cached.data
-  try {
-    const data = await sock.groupMetadata(jid)
-    cacheGroup(data)
-    return data
-  } catch {
-    groups.delete(jid)
-    return undefined
-  }
+  if (cached) return cached
+  if (pendingGroups.has(jid)) return pendingGroups.get(jid)
+
+  const req = sock.groupMetadata(jid)
+    .then((data) => { if (data?.id) groups.set(data.id, data); return data })
+    .catch(() => undefined)
+    .finally(() => pendingGroups.delete(jid))
+  pendingGroups.set(jid, req)
+  return req
 }
 
 async function onGroupParticipants({ id, action, participants } = {}) {
   if (!id || !["add", "remove", "leave"].includes(action)) return
-  groups.delete(id)
+  groups.del(id)
   const template = action === "add" ? config.messages.welcome : config.messages.bye
   try {
     const meta = await getGroup(id)
@@ -200,7 +195,11 @@ async function onMessage(raw) {
   if (!id || seen.has(id)) return
   seen.add(id)
   if (seen.size > 500) seen.delete(seen.values().next().value)
-  await handle(serialize(raw, sock), sock)
+
+  const normalized = normalizeMessageContent(raw.message)
+  const matched = matchCommand(extractText(normalized))
+  if (!matched) return
+  await handle(serialize(raw, sock, 0, normalized), sock, matched)
 }
 
 async function teardownSocket() {
@@ -213,26 +212,22 @@ async function teardownSocket() {
 
 function handleFinalClose(code) {
   if (shuttingDown) return
-
-  if (FATAL_STOP_CODES.has(code)) {
+  if (FATAL_STOP.has(code)) {
     logger.error("Sesión detenida (reemplazada o bloqueada). Revisa tu dispositivo y vuelve a iniciar el bot.")
     return
   }
 
-  if (FATAL_RESET_CODES.has(code)) {
+  const reset = FATAL_RESET.has(code)
+  if (reset) {
     logger.warn("Sesión cerrada o inválida. Limpiando sesión para vincular de nuevo...")
     method = undefined
-    fetchedGroupsOnce = false
-    teardownSocket()
-      .then(closeSession)
-      .then(() => fs.promises.rm(sessionDir, { recursive: true, force: true }))
-      .then(() => setTimeout(start, 1500))
-    return
+    warmedUp = false
   }
 
   teardownSocket()
-    .then(closeSession)
-    .then(() => setTimeout(start, 2000))
+    .then(() => { try { session?.close?.() } catch {}; session = undefined })
+    .then(() => reset && fs.promises.rm(sessionDir, { recursive: true, force: true }))
+    .then(() => setTimeout(start, reset ? 1500 : 2000))
 }
 
 function registerEvents() {
@@ -252,8 +247,9 @@ function registerEvents() {
         `${chalk.green.bold("● Conectado correctamente")}\n${chalk.gray("Usuario:")} ${chalk.white(`@${user}`)}\n${chalk.gray("Número:")} ${chalk.white(formatPhone(sock.user?.id))}`,
         { padding: { top: 0, bottom: 0, left: 1, right: 1 }, borderStyle: "round", borderColor: "green", title: " WhatsApp ", titleAlignment: "left" }
       ))
-      if (!fetchedGroupsOnce) {
-        fetchedGroupsOnce = true
+      if (!warmedUp) {
+        warmedUp = true
+        sock.fetchPrivacySettings().catch(() => {})
         sock.groupFetchAllParticipating().catch(() => {})
       }
     }
@@ -276,8 +272,8 @@ function registerEvents() {
 
   const syncGroups = (updates) => {
     for (const u of Array.isArray(updates) ? updates : [updates]) {
-      if (u?.participants) cacheGroup(u)
-      else if (u?.id) groups.delete(u.id)
+      if (u?.participants) groups.set(u.id, u)
+      else if (u?.id) groups.del(u.id)
     }
   }
   sock.ev.on("groups.upsert", syncGroups)
@@ -312,13 +308,11 @@ async function start() {
       }
     }
 
-    const browser = method === "pairing" ? Browsers.macOS("Safari") : Browsers.ubuntu("Chrome")
-
     pairingRequested = false
     sock = makeWASocket({
-      auth: { creds: session.state.creds, keys: makeCacheableSignalKeyStore(session.state.keys, silent) },
+      auth: { creds: session.state.creds, keys: makeCacheableSignalKeyStore(session.state.keys, silent, signalKeyCache) },
       logger: silent,
-      browser,
+      browser: method === "pairing" ? Browsers.macOS("Safari") : Browsers.ubuntu("Chrome"),
       autoConnect: false,
       reconnect: (info) => {
         const delay = defaultReconnectPolicy(info)
@@ -326,7 +320,7 @@ async function start() {
         return delay
       },
       syncFullHistory: false,
-      shouldSyncHistoryMessage: ({ syncType }) => ALLOWED_SYNC_TYPES.has(syncType),
+      shouldSyncHistoryMessage: ({ syncType }) => ALLOWED_SYNC.has(syncType),
       shouldIgnoreJid: (jid) => isJidBroadcast(jid),
       fireInitQueries: false,
       markOnlineOnConnect: false,
@@ -335,6 +329,8 @@ async function start() {
       enableAutoSessionRecreation: true,
       generateHighQualityLinkPreview: false,
       qrTimeout: 120000,
+      userDevicesCache,
+      msgRetryCounterCache,
       mediaCache,
       getMessage: async (key) => get(key.id)?.message,
       cachedGroupMetadata: getGroup
@@ -357,7 +353,7 @@ async function shutdown(signal) {
   logger.warn(`Cerrando bot (${signal})...`)
   await removeQrImage()
   await teardownSocket()
-  await closeSession()
+  try { session?.close?.() } catch {}
   closeCache()
   process.exit(0)
 }
