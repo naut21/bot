@@ -7,10 +7,16 @@ export default {
   run: async ({ m, msg, sock, text, usedPrefix = ".", command = "label" }) => {
     const raw = text?.trim()
     if (!raw) {
+      m.react("🍂").catch(() => {})
       return sock.sendMessage(
         msg.chat,
         {
-          text: `🏷️ *Uso:* \`${usedPrefix}${command} <texto>\` o \`${usedPrefix}${command} off\``
+          text: `\`乂 Etiqueta de Grupo\` 🪴
+
+- *Cambiar ::* \`${usedPrefix}${command} Mi etiqueta\`
+- *Quitar ::* \`${usedPrefix}${command} off\`
+
+> ${cf.bot_name}`
         },
         { quoted: msg.raw }
       )
@@ -23,7 +29,13 @@ export default {
     await sock.sendMessage(
       msg.chat,
       {
-        text: clear ? "🏷️ *Etiqueta eliminada.*" : `🏷️ *Etiqueta actualizada a:* ${value}`
+        text: `\`乂 Etiqueta Actualizada\` 🌿
+
+- *Etiqueta ::* ${clear ? "_Eliminada_" : value}
+- *Por ::* @${msg.sender.split("@")[0]}
+
+> ${cf.bot_name}`,
+        mentions: [msg.sender]
       },
       { quoted: msg.raw }
     )
