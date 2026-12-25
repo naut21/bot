@@ -53,7 +53,7 @@ const getCpu = async () => {
   const botStart = process.cpuUsage()
   const time = Date.now()
 
-  await new Promise(resolve => setTimeout(resolve, 500))
+  await new Promise(resolve => setTimeout(resolve, 200))
 
   const sysEnd = cpuTimes()
   const diff = process.cpuUsage(botStart)
