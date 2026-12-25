@@ -8,9 +8,10 @@ export default {
   run: async ({ m, msg, sock, args, usedPrefix = ".", command = "requests" }) => {
     const requests = await sock.groupMembershipRequests(msg.chat)
     if (!requests.length) {
+      m.react("🍂").catch(() => {})
       return sock.sendMessage(
         msg.chat,
-        { text: "📭 *No hay solicitudes pendientes en este grupo.*" },
+        { text: "🪵 *No hay solicitudes pendientes en este grupo.*" },
         { quoted: msg.raw }
       )
     }
@@ -27,7 +28,16 @@ export default {
       return sock.sendMessage(
         msg.chat,
         {
-          text: `📋 *Solicitudes pendientes (${requests.length}):*\n\n${list}\n\n> Usa \`${usedPrefix}${command} approve all\` o \`${usedPrefix}${command} reject 1\``,
+          text: `\`乂 Solicitudes Pendientes\` 🌾
+
+- *Total ::* ${requests.length}
+
+${list}
+
+- *Aprobar ::* \`${usedPrefix}${command} approve all\`
+- *Rechazar ::* \`${usedPrefix}${command} reject 1\`
+
+> ${cf.bot_name}`,
           mentions: requests.map((r) => r.jid)
         },
         { quoted: msg.raw }
@@ -44,11 +54,10 @@ export default {
     }
 
     if (!targets.length) {
+      m.react("🍂").catch(() => {})
       return sock.sendMessage(
         msg.chat,
-        {
-          text: `🪵 *Indica \`all\` o el número de solicitud (1-${requests.length}).*`
-        },
+        { text: `🪵 *Indica* \`all\` *o un número entre* \`1\` *y* \`${requests.length}\`.` },
         { quoted: msg.raw }
       )
     }
@@ -58,7 +67,14 @@ export default {
     await sock.sendMessage(
       msg.chat,
       {
-        text: `🌿 *${targets.length}* solicitud${targets.length === 1 ? "" : "es"} ${action === "approve" ? "aprobada(s)" : "rechazada(s)"}.`
+        text: `\`乂 Solicitudes Procesadas\` 🌱
+
+- *Acción ::* ${action === "approve" ? "Aprobadas" : "Rechazadas"}
+- *Cantidad ::* ${targets.length}
+- *Por ::* @${msg.sender.split("@")[0]}
+
+> ${cf.bot_name}`,
+        mentions: [msg.sender]
       },
       { quoted: msg.raw }
     )
