@@ -23,10 +23,23 @@ export default {
     if (arg === "off" || arg === "reset" || arg === "quitar") {
       await sock.sendMessage(msg.chat, { chatTheme: false })
       m.react("✅").catch(() => {})
-      return sock.sendMessage(msg.chat, { text: "🌿 *Tema del grupo restablecido.*" }, { quoted: msg.raw })
+      return sock.sendMessage(
+        msg.chat,
+        {
+          text: `\`乂 Tema Restablecido\` 🌿
+
+- *Estado ::* Fondo por defecto
+- *Por ::* @${msg.sender.split("@")[0]}
+
+> ${cf.bot_name}`,
+          mentions: [msg.sender]
+        },
+        { quoted: msg.raw }
+      )
     }
 
     if (imgSrc) {
+      m.react("⏳").catch(() => {})
       const dimArg = Number(args[0])
       const dim = Number.isFinite(dimArg) && dimArg >= 0 && dimArg <= 1 ? dimArg : undefined
       const image = await imgSrc.download()
@@ -38,22 +51,33 @@ export default {
       m.react("✅").catch(() => {})
       return sock.sendMessage(
         msg.chat,
-        { text: "🎨 *Fondo personalizado aplicado al grupo.*" },
+        {
+          text: `\`乂 Tema Personalizado\` 🌱
+
+- *Fondo ::* Imagen aplicada${dim !== undefined ? `\n- *Oscuridad ::* ${Math.round(dim * 100)}%` : ""}
+- *Por ::* @${msg.sender.split("@")[0]}
+
+> ${cf.bot_name}`,
+          mentions: [msg.sender]
+        },
         { quoted: msg.raw }
       )
     }
 
     const hex = COLORS[arg] || (/^#[\da-f]{6}([\da-f]{2})?$/i.test(arg) ? arg : null)
     if (!hex) {
+      m.react("🍂").catch(() => {})
       return sock.sendMessage(
         msg.chat,
         {
-          text: `🎨 *Tema del grupo*
+          text: `\`乂 Tema del Grupo\` 🪴
 
-› ${usedPrefix}${command} #1e1e2e _(color hex)_
-› ${usedPrefix}${command} morado _(${Object.keys(COLORS).join(", ")})_
-› ${usedPrefix}${command} _(responde a una imagen, opcional dim 0-1)_
-› ${usedPrefix}${command} off _(quitar tema)_`
+- *Color hex ::* \`${usedPrefix}${command} #1e1e2e\`
+- *Predefinidos ::* \`${Object.keys(COLORS).join("`, `")}\`
+- *Imagen ::* _Responde a una imagen_ \`${usedPrefix}${command} [0-1]\`
+- *Quitar ::* \`${usedPrefix}${command} off\`
+
+> ${cf.bot_name}`
         },
         { quoted: msg.raw }
       )
@@ -65,7 +89,15 @@ export default {
     m.react("✅").catch(() => {})
     await sock.sendMessage(
       msg.chat,
-      { text: `🎨 *Tema del grupo cambiado a* \`${hex}\`.` },
+      {
+        text: `\`乂 Tema Actualizado\` 🌿
+
+- *Color ::* \`${hex}\`
+- *Por ::* @${msg.sender.split("@")[0]}
+
+> ${cf.bot_name}`,
+        mentions: [msg.sender]
+      },
       { quoted: msg.raw }
     )
   }
